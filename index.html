@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Practice the ISSB Word Association Test at real timing: one word every 10 seconds, 180 words in 6 categories, with sentence capture and session review.">
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="theme-color" content="#006A4E" />
     <meta property="og:type" content="website" />
@@ -58,6 +59,8 @@
     button:disabled { opacity: 0.45; cursor: default; transform: none; }
     select { background-color: #1b263b; border: 1px solid #00b4d8; }
     label { font-size: 0.95rem; color: #b8c6d8; }
+    #sentence-input { width: 420px; max-width: 90vw; box-sizing: border-box; margin: 0 auto 16px; padding: 12px 14px; font-size: 16px; color: #f1f1f1; background: rgba(255,255,255,0.08); border: 1px solid #00b4d8; border-radius: 10px; display: block; }
+    #sentence-input::placeholder { color: #b8c6d8; }
     #stats { color: #b8c6d8; margin-bottom: 12px; }
     #history { max-width: 420px; width: 100%; text-align: left; background: rgba(255,255,255,0.06); border-radius: 12px; padding: 12px 16px; box-sizing: border-box; }
     #history h2 { font-size: 1rem; margin: 0 0 8px; color: #00b4d8; }
@@ -68,7 +71,7 @@
 <body>
 
   <h1>ISSB Word Association Test (WAT) Practice</h1>
-  <p class="sub">180 words across 6 categories &middot; no repeats until the deck is finished</p>
+  <p class="sub">180 words across 6 categories &middot; real ISSB timing: 10 seconds per word &middot; no repeats until the deck is finished</p>
 
   <div id="word-box">Press &quot;Start&quot; to Begin</div>
   <div id="timer"></div>
@@ -86,28 +89,20 @@
         <option>Challenge &amp; Action</option>
       </select>
     </label>
-    <label>Time per word
-      <select id="timer-select">
-        <option value="5">5s</option>
-        <option value="10" selected>10s</option>
-        <option value="15">15s</option>
-        <option value="20">20s</option>
-        <option value="30">30s</option>
-      </select>
-    </label>
   </div>
 
   <div class="controls">
     <button id="start-btn">Start</button>
     <button id="next-btn" class="secondary" disabled>Next word</button>
-    <button id="pause-btn" class="secondary" disabled>Pause</button>
     <button id="restart-btn" class="secondary" disabled>End session</button>
   </div>
+
+  <input id="sentence-input" type="text" placeholder="Type your sentence here (optional) — saved to session history" autocomplete="off" disabled>
 
   <div id="stats">Words practised: 0 &middot; Remaining in deck: 0</div>
 
   <div id="history">
-    <h2>Session history</h2>
+    <h2>Session history — review your sentences</h2>
     <ol id="history-list"></ol>
   </div>
 
@@ -166,11 +161,12 @@
 
     let deck = [];
     let practised = 0;
-    let timePerWord = 10;
-    let timer = 10;
+    const TIME_PER_WORD = 10; // Real ISSB WAT timing — locked, no pause.
+    let timer = TIME_PER_WORD;
     let interval = null;
-    let paused = false;
     let running = false;
+    let currentWord = null;
+    let currentItem = null;
 
     const wordBox = document.getElementById("word-box");
     const timerBox = document.getElementById("timer");
@@ -179,10 +175,9 @@
     const historyList = document.getElementById("history-list");
     const startBtn = document.getElementById("start-btn");
     const nextBtn = document.getElementById("next-btn");
-    const pauseBtn = document.getElementById("pause-btn");
     const restartBtn = document.getElementById("restart-btn");
     const categorySelect = document.getElementById("category-select");
-    const timerSelect = document.getElementById("timer-select");
+    const sentenceInput = document.getElementById("sentence-input");
     const beep = document.getElementById("beep-sound");
 
     function shuffle(array) {
@@ -225,7 +220,15 @@
       });
     }
 
+    function captureSentence() {
+      if (!currentWord || !currentItem) return;
+      const sentence = sentenceInput.value.trim();
+      currentItem.textContent = sentence ? currentWord + " \u2014 " + sentence : currentWord + " \u2014 (no sentence)";
+      sentenceInput.value = "";
+    }
+
     function showNextWord() {
+      captureSentence();
       if (deck.length === 0) {
         // Deck finished: reshuffle and keep going.
         buildDeck();
@@ -236,20 +239,22 @@
       }
       const word = deck.pop();
       practised++;
+      currentWord = word;
       wordBox.textContent = word;
       const item = document.createElement("li");
       item.textContent = word;
+      currentItem = item;
       historyList.prepend(item);
+      sentenceInput.focus();
       updateStats();
       startCountdown();
     }
 
     function startCountdown() {
       clearInterval(interval);
-      timer = timePerWord;
+      timer = TIME_PER_WORD;
       timerBox.textContent = "Next word in: " + timer + "s";
       interval = setInterval(() => {
-        if (paused) return;
         timer--;
         timerBox.textContent = "Next word in: " + timer + "s";
         if (timer <= 0) {
@@ -261,42 +266,40 @@
     }
 
     function startSession() {
-      timePerWord = parseInt(timerSelect.value, 10);
       buildDeck();
       running = true;
-      paused = false;
-      pauseBtn.textContent = "Pause";
+      currentWord = null;
+      currentItem = null;
+      sentenceInput.value = "";
+      sentenceInput.disabled = false;
       startBtn.disabled = true;
       nextBtn.disabled = false;
-      pauseBtn.disabled = false;
       restartBtn.disabled = false;
       categorySelect.disabled = true;
-      timerSelect.disabled = true;
       showNextWord();
     }
 
     function endSession() {
+      captureSentence();
       running = false;
-      paused = false;
+      currentWord = null;
+      currentItem = null;
+      sentenceInput.disabled = true;
       clearInterval(interval);
       wordBox.textContent = "Session finished \u2014 " + practised + " words practised";
       timerBox.textContent = "";
       startBtn.disabled = false;
       nextBtn.disabled = true;
-      pauseBtn.disabled = true;
       restartBtn.disabled = true;
       categorySelect.disabled = false;
-      timerSelect.disabled = false;
     }
 
     startBtn.addEventListener("click", startSession);
     nextBtn.addEventListener("click", () => { if (running) showNextWord(); });
-    pauseBtn.addEventListener("click", () => {
-      paused = !paused;
-      pauseBtn.textContent = paused ? "Resume" : "Pause";
-      timerBox.textContent = paused ? "Paused" : "Next word in: " + timer + "s";
-    });
     restartBtn.addEventListener("click", endSession);
+    sentenceInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && running) showNextWord();
+    });
     buildDeck();
   </script>
 </body>
